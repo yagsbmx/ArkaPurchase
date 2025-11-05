@@ -14,7 +14,7 @@ public class PurchaseItemMapper {
             entity.getProductId(),
             entity.getQuantity(),
             entity.getPrice(),
-            entity.getTotal(),
+            entity.getTotalAmount(),
             entity.getStatus()
         );
     }
@@ -24,7 +24,7 @@ public class PurchaseItemMapper {
                 .productId(item.getProductId())
                 .quantity(item.getQuantity())
                 .price(item.getPrice())
-                .total(item.getTotal())
+                .totalAmount(item.getTotalAmount())
                 .status(item.getStatus())
                 .build();
     }
@@ -44,7 +44,7 @@ public class PurchaseItemMapper {
             item.getProductId(),
             item.getQuantity(),
             item.getPrice(),
-            item.getTotal(),
+            item.getTotalAmount(),
             item.getStatus()
         );
     }

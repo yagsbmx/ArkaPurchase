@@ -1,8 +1,9 @@
 package com.example.arkapurchase.infraestructure.dto.order;
 
-import lombok.Data;
 import java.math.BigDecimal;
 import java.util.List;
+
+import lombok.Data;
 
 @Data
 public class OrderRequestDto {
@@ -12,7 +13,7 @@ public class OrderRequestDto {
   @Data
   public static class Item {
     private Long productId;
-    private Integer qty;
+    private Integer quantity;
     private BigDecimal price;
   }
 }

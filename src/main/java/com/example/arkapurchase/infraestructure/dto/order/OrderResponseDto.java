@@ -10,7 +10,7 @@ public class OrderResponseDto {
   private Long id;
   private Long userId;
   private List<OrderItemDto> items;
-  private BigDecimal total;
+  private BigDecimal totalAmount;
   private String status;
   private Instant createdAt;
 

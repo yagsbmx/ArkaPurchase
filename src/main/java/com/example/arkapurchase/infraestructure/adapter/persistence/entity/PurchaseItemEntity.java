@@ -27,7 +27,7 @@ public class PurchaseItemEntity {
     private BigDecimal price;
 
     @Column(precision = 15, scale = 2)
-    private BigDecimal total;
+    private BigDecimal totalAmount;
 
     @Column(nullable = false)
     private String status;
@@ -38,7 +38,7 @@ public class PurchaseItemEntity {
 
     public void calculateTotal() {
         if (price != null && quantity != null) {
-            this.total = price.multiply(BigDecimal.valueOf(quantity));
+            this.totalAmount = price.multiply(BigDecimal.valueOf(quantity));
         }
     }
 }

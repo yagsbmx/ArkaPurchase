@@ -18,9 +18,11 @@ public class Purchase {
 
     private Long id;
     private Long clientId;
+    private Long orderId;
     private String itemName;
     private Integer quantity;
     private BigDecimal price;
+    private BigDecimal totalAmount;
     private LocalDateTime purchaseDate;
     private String status;
     private String notes;

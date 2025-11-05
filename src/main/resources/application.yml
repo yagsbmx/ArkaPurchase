@@ -1,19 +1,17 @@
 server:
-  port: 8085   
+  port: 8085
 
 spring:
   application:
-    name: purchase-service   
-
+    name: purchase-service
   datasource:
-    url: jdbc:postgresql://localhost:5432/purchasedb   
+    url: jdbc:postgresql://localhost:5432/purchasedb
     username: postgres
     password: 0921
     driver-class-name: org.postgresql.Driver
-
   jpa:
     hibernate:
-      ddl-auto: update    
+      ddl-auto: update
     show-sql: true
     properties:
       hibernate:
@@ -21,11 +19,13 @@ spring:
 
 eureka:
   client:
+    register-with-eureka: true
+    fetch-registry: true
     service-url:
-      defaultZone: http://localhost:8761/eureka/   
-    register-with-eureka: true   
-    fetch-registry: true         
+      defaultZone: http://localhost:8761/eureka/
   instance:
-    prefer-ip-address: true      
-    lease-renewal-interval-in-seconds: 30   
-    lease-expiration-duration-in-seconds: 90  
+    prefer-ip-address: true
+
+springdoc:
+  api-docs.path: /v3/api-docs
+  swagger-ui.path: /swagger-ui.html

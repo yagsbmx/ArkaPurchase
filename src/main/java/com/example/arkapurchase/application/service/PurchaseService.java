@@ -1,128 +1,115 @@
 package com.example.arkapurchase.application.service;
 
-import java.math.BigDecimal;
-import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
-import java.util.stream.Collectors;
-import java.util.stream.StreamSupport;
-
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
-
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 import com.example.arkapurchase.domain.model.Purchase;
 import com.example.arkapurchase.domain.ports.in.PurchaseUseCase;
-import com.example.arkapurchase.domain.ports.out.PurchaseRepositoryPort;
 import com.example.arkapurchase.domain.ports.out.OrderPort;
+import com.example.arkapurchase.domain.ports.out.PurchaseRepositoryPort;
+import com.example.arkapurchase.domain.ports.out.ShoppingCartPort;
 import com.example.arkapurchase.domain.ports.out.UserPort;
-import com.example.arkapurchase.infraestructure.dto.order.OrderRequestDto;
+import com.example.arkapurchase.infraestructure.dto.cart.CartResponseDto;
 import com.example.arkapurchase.infraestructure.dto.order.OrderResponseDto;
-
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 
 @Service
 @RequiredArgsConstructor
-@Slf4j
 public class PurchaseService implements PurchaseUseCase {
 
-    private final PurchaseRepositoryPort purchaseRepositoryPort;
-    private final OrderPort orderPort;
-    private final UserPort userPort;
+  private final PurchaseRepositoryPort purchaseRepository;
+  private final ShoppingCartPort shoppingCartPort;
+  private final OrderPort orderPort;
+  private final UserPort userPort;
 
-    @Override
-    public Purchase createPurchase(Purchase purchase) {
-        if (purchase == null) {
-            throw new IllegalArgumentException("Purchase cannot be null");
-        }
-        if (purchase.getClientId() == null) {
-            throw new IllegalArgumentException("clientId cannot be null");
-        }
-        if (purchase.getItems() == null || purchase.getItems().isEmpty()) {
-            throw new IllegalArgumentException("Purchase must have at least one item");
-        }
+  @Override
+  @Transactional
+  public Purchase createPurchase(Purchase purchase) {
+    if (purchase == null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "purchase nulo");
+    return purchaseRepository.save(purchase);
+  }
 
-        userPort.findById(purchase.getClientId())
-                .filter(u -> u.isActive())
-                .orElseThrow(() -> new IllegalArgumentException("User not found or inactive: " + purchase.getClientId()));
+  @Override
+  @Transactional
+  public Purchase checkoutFromCart(Long userId) {
+    if (userId == null || userId <= 0) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "userId inválido");
+    userPort.findById(userId).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Usuario no encontrado"));
+    CartResponseDto cart = shoppingCartPort.getCartByUserId(userId);
+    if (cart == null || cart.getItems() == null || cart.getItems().isEmpty())
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "El carrito está vacío");
 
-        purchase.setCreatedAt(LocalDateTime.now());
-        purchase.setUpdatedAt(LocalDateTime.now());
+    OrderResponseDto order = orderPort.createFromCart(userId);
+    if (order == null || order.getId() == null)
+      throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "No se pudo crear la orden en order-service");
 
-        OrderRequestDto orderReq = new OrderRequestDto();
-        orderReq.setUserId(purchase.getClientId());
-        orderReq.setItems(
-            purchase.getItems().stream().map(i -> {
-                OrderRequestDto.Item it = new OrderRequestDto.Item();
-                it.setProductId(i.getProductId());
-                it.setQty(i.getQuantity());
-                it.setPrice(i.getPrice() != null ? i.getPrice() : BigDecimal.ZERO);
-                return it;
-            }).collect(Collectors.toList())
-        );
+    shoppingCartPort.clearCart(userId);
 
-        OrderResponseDto createdOrder = orderPort.createOrder(orderReq);
+    Purchase p = Purchase.builder()
+        .clientId(userId)
+        .orderId(order.getId())
+        .status(order.getStatus())
+        .totalAmount(order.getTotalAmount())
+        .build();
 
-        Purchase savedPurchase = purchaseRepositoryPort.save(purchase);
-        log.info("Created new purchase with ID: {}, orderId: {}", savedPurchase.getId(), createdOrder != null ? createdOrder.getId() : null);
-        return savedPurchase;
-    }
+    return purchaseRepository.save(p);
+  }
 
-    @Override
-    public Purchase updatePurchase(Long id, Purchase purchase) {
-        if (purchase == null) {
-            throw new IllegalArgumentException("Purchase cannot be null");
-        }
-        Purchase existingPurchase = purchaseRepositoryPort.findById(id)
-                .orElseThrow(() -> new RuntimeException("Purchase not found with id: " + id));
+  @Override
+  @Transactional(readOnly = true)
+  public List<Purchase> getAllPurchases() {
+    return purchaseRepository.findAll();
+  }
 
-        existingPurchase.setClientId(purchase.getClientId());
-        existingPurchase.setItemName(purchase.getItemName());
-        existingPurchase.setQuantity(purchase.getQuantity());
-        existingPurchase.setPrice(purchase.getPrice());
-        existingPurchase.setPurchaseDate(purchase.getPurchaseDate());
-        existingPurchase.setStatus(purchase.getStatus());
-        existingPurchase.setNotes(purchase.getNotes());
-        existingPurchase.setUpdatedAt(LocalDateTime.now());
+  @Override
+  @Transactional(readOnly = true)
+  public Optional<Purchase> getPurchaseById(Long id) {
+    if (id == null || id <= 0) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "id inválido");
+    return purchaseRepository.findById(id);
+  }
 
-        if (purchase.getItems() != null) {
-            existingPurchase.getItems().clear();
-            existingPurchase.getItems().addAll(purchase.getItems());
-        }
-        return purchaseRepositoryPort.save(existingPurchase);
-    }
+  @Override
+  @Transactional(readOnly = true)
+  public List<Purchase> getPurchasesByStatus(String status) {
+    if (status == null || status.isBlank()) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "status vacío");
+    return purchaseRepository.findByStatus(status.trim().toUpperCase());
+  }
 
-    @Override
-    public void deletePurchase(Long id) {
-        Purchase existingPurchase = purchaseRepositoryPort.findById(id)
-                .orElseThrow(() -> new RuntimeException("Purchase not found with id: " + id));
-        purchaseRepositoryPort.delete(existingPurchase.getId());
-        log.info("Deleted purchase with ID: {}", id);
-    }
+  @Override
+  @Transactional
+  public Purchase updatePurchase(Long id, Purchase updated) {
+    if (id == null || id <= 0) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "id inválido");
+    if (updated == null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "purchase nulo");
 
-    @Override
-    public List<Purchase> getPurchasesByStatus(String status) {
-        Iterable<Purchase> iterable = purchaseRepositoryPort.findByStatus(status);
-        List<Purchase> purchases = StreamSupport.stream(iterable.spliterator(), false)
-                .collect(Collectors.toList());
-        log.info("Retrieved {} purchases with status '{}'", purchases.size(), status);
-        return purchases;
-    }
+    return purchaseRepository.findById(id)
+        .map(existing -> {
+          if (updated.getStatus() != null) existing.setStatus(updated.getStatus().trim().toUpperCase());
+          if (updated.getTotalAmount() != null) existing.setTotalAmount(updated.getTotalAmount());
+          return purchaseRepository.save(existing);
+        })
+        .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Compra no encontrada"));
+  }
 
-    @Override
-    public Optional<Purchase> getPurchaseById(Long id) {
-        return purchaseRepositoryPort.findById(id)
-                .map(purchase -> {
-                    log.info("Retrieved purchase with ID: {}", id);
-                    return purchase;
-                });
-    }
+  @Override
+  @Transactional
+  public void deletePurchase(Long id) {
+    if (id == null || id <= 0) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "id inválido");
+    if (!purchaseRepository.existsById(id)) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Compra no encontrada");
+    purchaseRepository.deleteById(id);
+  }
 
-    @Override
-    public List<Purchase> getAllPurchases() {
-        Iterable<Purchase> iterable = purchaseRepositoryPort.findAll();
-        List<Purchase> purchases = StreamSupport.stream(iterable.spliterator(), false)
-                .collect(Collectors.toList());
-        log.info("Retrieved {} purchases from repository", purchases.size());
-        return purchases;
-    }
+  @Override
+  @Transactional(readOnly = true)
+  public List<com.example.arkapurchase.infraestructure.dto.order.OrderResponseDto> validateAllOrders() {
+    return orderPort.getAllOrders();
+  }
+
+  @Override
+  @Transactional(readOnly = true)
+  public List<com.example.arkapurchase.infraestructure.dto.order.OrderResponseDto> validateOrdersByStatus(String status) {
+    if (status == null || status.isBlank()) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "status vacío");
+    return orderPort.getOrdersByStatus(status.trim().toUpperCase());
+  }
 }

@@ -24,6 +24,9 @@ public class PurchaseEntity {
     @Column(name = "client_id", nullable = false)
     private Long clientId;
 
+     @Column(name = "order_id")
+    private Long orderId;
+
     @Column(name = "item_name", nullable = false)
     private String itemName;
 
@@ -32,6 +35,9 @@ public class PurchaseEntity {
 
     @Column(nullable = false, precision = 15, scale = 2)
     private BigDecimal price;
+
+    @Column(name = "total_amount", precision = 15, scale = 2)
+    private BigDecimal totalAmount; 
 
     @Column(name = "purchase_date")
     private LocalDateTime purchaseDate;
